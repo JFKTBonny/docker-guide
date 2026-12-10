@@ -9,7 +9,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && docker-php-ext-install pdo_mysql zip gd mbstring \
     && rm -rf /var/lib/apt/lists/*
 
-RUN a2enmod rewrite
+# Production PHP settings (display_errors Off), and hide the X-Powered-By header
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && echo "expose_php = Off" > "$PHP_INI_DIR/conf.d/zz-security.ini"
+
+# Enable mod_rewrite, hide version info, and listen on 8080 so Apache can run as non-root
+RUN a2enmod rewrite \
+    && sed -ri 's/^ServerTokens .*/ServerTokens Prod/; s/^ServerSignature .*/ServerSignature Off/' /etc/apache2/conf-available/security.conf \
+    && sed -ri 's/Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
+    && sed -ri 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 # Single quotes are intentional: Apache expands ${APACHE_DOCUMENT_ROOT} at runtime
@@ -28,4 +36,7 @@ COPY . .
 RUN composer dump-autoload --optimize \
     && chown -R www-data:www-data storage bootstrap/cache
 
-EXPOSE 80
+# The official image already gives www-data write access to Apache's run, lock and log dirs
+USER www-data
+
+EXPOSE 8080

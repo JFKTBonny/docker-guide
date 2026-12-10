@@ -1,0 +1,76 @@
+# A hardened service template. Copy the "api" block and adapt the image, port and paths.
+# Every setting is explained in docs/08-security-hardening.md.
+name: hardened
+
+services:
+  api:
+    image: myapp:1.0                 # in production: myapp@sha256:... (verified digest)
+    user: "10001:10001"              # never root
+    read_only: true                  # root filesystem can't be modified
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]                  # add back only what is needed, e.g. cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true       # setuid binaries can't gain privileges
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+          pids: 200                  # stops fork bombs (use pids_limit only without a deploy block)
+    init: true                       # proper signal handling, reaps zombie processes
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    networks: [frontend, backend]
+    # No "ports": the reverse proxy reaches it over the frontend network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: on-failure
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    networks: [backend]              # internal only, no internet, no published port
+    restart: unless-stopped
+
+  proxy:
+    image: nginxinc/nginx-unprivileged:alpine
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "8080:8080"                  # the ONLY published port
+    networks: [frontend]
+    restart: unless-stopped
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt  # keep ./secrets/ in .gitignore
+
+volumes:
+  pgdata:
+
+networks:
+  frontend:
+  backend:
+    internal: true                   # no outbound internet access

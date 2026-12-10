@@ -1,6 +1,8 @@
 # React (Vite), served by Nginx
 
 Builds the app with Node, then serves the static files with Nginx.
+Nginx runs as a **non-root** user (`nginxinc/nginx-unprivileged`) and listens on port **8080**.
+`nginx.conf` adds security headers and blocks hidden files like `.env`.
 The final image contains no Node.js, only Nginx and your built files.
 
 ## Requirements
@@ -16,7 +18,7 @@ Copy `Dockerfile`, `nginx.conf` and `.dockerignore` into your project root, then
 
 ```bash
 docker build -t react-app .
-docker run -d --name react-app -p 8080:80 react-app
+docker run -d --name react-app -p 8080:8080 react-app
 ```
 
 Open http://localhost:8080

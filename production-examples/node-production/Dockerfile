@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-ARG NODE_VERSION=20.18
+ARG NODE_VERSION=24.11
 
 # ---------- Build stage ----------
 FROM node:${NODE_VERSION}-alpine AS build
@@ -42,6 +42,8 @@ USER node
 
 EXPOSE 3000
 
+# Shell form is intentional: "|| exit 1" maps any failure to the unhealthy exit code
+# hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD wget -qO- http://localhost:3000/health || exit 1
 

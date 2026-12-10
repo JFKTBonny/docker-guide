@@ -1,0 +1,26 @@
+# Development setup with Compose Watch: code changes are synced into the
+# running container, so the dev server reloads without rebuilding the image.
+services:
+  web:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+    develop:
+      watch:
+        # Source code: copy changed files in, the dev server hot-reloads
+        - action: sync
+          path: ./src
+          target: /app/src
+        # Config read only at startup: copy in and restart the container
+        - action: sync+restart
+          path: ./config
+          target: /app/config
+        # Dependencies changed: rebuild the image
+        - action: rebuild
+          path: package.json
+        - action: rebuild
+          path: package-lock.json

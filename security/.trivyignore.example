@@ -1,0 +1,8 @@
+# Copy to .trivyignore in your project root.
+# Every entry needs a reason and, for CVEs, an expiry date so it gets reviewed again.
+
+# Not reachable: we don't use the affected feature. Review by 2027-03-31.
+# CVE-2026-12345 exp:2027-03-31
+
+# Test fixture, not a real key (secret rule ID)
+# generic-private-key

@@ -6,6 +6,9 @@ ignored:
   # distro publishes a security update. These templates pin the base image instead.
   - DL3008
   - DL3018
+  # Named users (node, appuser, nonroot) are created in the image itself, so they
+  # always resolve inside the container. Numeric UIDs are optional here.
+  - DL3066
 
 trustedRegistries:
   - docker.io

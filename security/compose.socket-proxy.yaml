@@ -1,0 +1,34 @@
+# Give tools like Traefik read-only, filtered access to the Docker API
+# instead of mounting /var/run/docker.sock into them.
+# Only the proxy sees the socket; it allows just the API sections enabled below.
+services:
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest   # pin a version or digest in production
+    environment:
+      CONTAINERS: 1      # allow GET /containers (what Traefik needs)
+      NETWORKS: 1
+      SERVICES: 0
+      TASKS: 0
+      POST: 0            # no write operations: can't start, stop or create containers
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [socket]
+    restart: unless-stopped
+
+  traefik:
+    image: traefik:v3.6
+    command:
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://socket-proxy:2375
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+    ports:
+      - "80:80"
+    networks: [socket, web]
+    depends_on: [socket-proxy]
+    restart: unless-stopped
+
+networks:
+  socket:
+    internal: true     # the API proxy is reachable only by Traefik
+  web:

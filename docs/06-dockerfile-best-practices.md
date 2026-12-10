@@ -33,17 +33,17 @@ Floating tags like `latest` change without warning and can break builds.
 FROM node:latest
 
 # Good: specific version
-FROM node:20.18-alpine3.20
+FROM node:24.11-alpine3.22
 
 # Best for production: pin to an exact digest
-FROM node:20.18-alpine3.20@sha256:REPLACE_WITH_DIGEST
+FROM node:24.11-alpine3.22@sha256:REPLACE_WITH_DIGEST
 ```
 
 Get the digest:
 
 ```bash
-docker pull node:20.18-alpine3.20
-docker inspect --format='{{index .RepoDigests 0}}' node:20.18-alpine3.20
+docker pull node:24.11-alpine3.22
+docker inspect --format='{{index .RepoDigests 0}}' node:24.11-alpine3.22
 ```
 
 ## 2. Use Small Base Images
@@ -67,7 +67,7 @@ Build tools stay in the first stage; only the result goes into the final image.
 
 ```dockerfile
 # Build stage: has compilers and dev dependencies
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -75,7 +75,7 @@ COPY . .
 RUN npm run build
 
 # Final stage: only what is needed to run
-FROM node:20-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
@@ -341,7 +341,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 - `ENV`: available at build time and in the running container.
 
 ```dockerfile
-ARG NODE_VERSION=20
+ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-alpine
 
 ARG APP_VERSION=1.0.0
@@ -426,8 +426,11 @@ docker history myapp:1.0
 - [ ] `--init` or tini for signal handling
 - [ ] `HEALTHCHECK` defined
 - [ ] Lockfiles used for reproducible installs
-- [ ] Image linted (Hadolint) and scanned (Docker Scout or Trivy)
+- [ ] Image linted (Hadolint or `docker build --check`) and scanned (Docker Scout or Trivy)
+
+Next steps: build for several CPUs and speed up CI in [Chapter 7](07-buildkit-and-multi-platform.md),
+then harden how containers *run* in [Chapter 8](08-security-hardening.md).
 
 ---
 
-Previous: [Cleanup and Troubleshooting](05-cleanup-and-troubleshooting.md) | Back to [README](../README.md)
+Previous: [Cleanup and Troubleshooting](05-cleanup-and-troubleshooting.md) | Next: [BuildKit and Multi-Platform](07-buildkit-and-multi-platform.md)

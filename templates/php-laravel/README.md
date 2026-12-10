@@ -1,6 +1,8 @@
 # PHP: Laravel (Apache)
 
 Runs Laravel on PHP 8.3 with Apache, pointing the web root at `public/`.
+Apache runs as the non-root `www-data` user on port **8080**, with PHP's production `php.ini`
+and server version information hidden.
 
 ## Requirements
 
@@ -13,7 +15,7 @@ Copy `Dockerfile` and `.dockerignore` into your project root, then:
 
 ```bash
 docker build -t laravel-app .
-docker run -d --name laravel-app -p 8080:80 --env-file .env laravel-app
+docker run -d --name laravel-app -p 8080:8080 --env-file .env laravel-app
 ```
 
 Generate an app key (if not already in `.env`):

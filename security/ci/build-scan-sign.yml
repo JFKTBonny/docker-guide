@@ -1,0 +1,143 @@
+# Build → scan → push (with SBOM + provenance) → sign (keyless) → attest → verify
+#
+# Copy to .github/workflows/ in your APPLICATION repository (one with a Dockerfile).
+# Publishes to ghcr.io/<owner>/<repo>. No secrets to configure: it uses GITHUB_TOKEN
+# and GitHub's OIDC identity for keyless signing.
+#
+# Verify a published image anywhere with:
+#   cosign verify ghcr.io/OWNER/REPO@sha256:DIGEST \
+#     --certificate-identity-regexp '^https://github.com/OWNER/REPO/.github/workflows/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+#   gh attestation verify oci://ghcr.io/OWNER/REPO:TAG --owner OWNER
+
+name: Build, scan and sign
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write          # push to GHCR
+  id-token: write          # keyless signing (OIDC)
+  attestations: write      # GitHub artifact attestations
+  security-events: write   # upload scan results to the Security tab
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build-scan-sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      # 1. Lint the Dockerfile and scan the source before building anything
+      - name: Scan Dockerfile and repository for misconfigurations and secrets
+        uses: aquasecurity/trivy-action@0.28.0   # check for the latest release
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+      # 2. Build once, locally, for the vulnerability scan
+      - name: Build image for scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: scan-me:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 3. Report all findings to the Security tab (never fails the build)
+      - name: Scan image (SARIF report)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: scan-me:ci
+          format: sarif
+          output: trivy.sarif
+          ignore-unfixed: true
+      - name: Upload scan results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy.sarif
+
+      # 4. Gate: fail on fixable HIGH/CRITICAL vulnerabilities
+      - name: Scan image (gate)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: scan-me:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          # trivyignores: .trivyignore    # documented exceptions, see docs/15
+
+      # Pull requests stop here: built and scanned, but not published or signed
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata (tags and labels)
+        id: meta
+        if: github.event_name != 'pull_request'
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      # 5. Multi-platform build and push, with SBOM and SLSA provenance attached
+      - name: Build and push
+        id: build
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          sbom: true
+          provenance: mode=max
+
+      # 6. Keyless signature with cosign (identity = this workflow)
+      - uses: sigstore/cosign-installer@v3
+        if: github.event_name != 'pull_request'
+      - name: Sign image by digest
+        if: github.event_name != 'pull_request'
+        run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"
+
+      # 7. GitHub artifact attestation (verify with: gh attestation verify)
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      # 8. Prove it worked: verify the signature we just made
+      - name: Verify signature
+        if: github.event_name != 'pull_request'
+        run: |
+          cosign verify "${IMAGE}@${{ steps.build.outputs.digest }}" \
+            --certificate-identity "https://github.com/${{ github.workflow_ref }}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com

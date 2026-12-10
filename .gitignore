@@ -8,3 +8,9 @@ Thumbs.db
 .vscode/
 node_modules/
 __pycache__/
+
+# Security: never commit private signing keys or secret files
+cosign.key
+*.key
+secrets/
+.trivycache/

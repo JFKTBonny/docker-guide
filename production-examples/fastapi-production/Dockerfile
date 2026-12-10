@@ -39,6 +39,8 @@ USER appuser
 
 EXPOSE 8000
 
+# Shell form is intentional: "|| exit 1" maps any failure to the unhealthy exit code
+# hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 

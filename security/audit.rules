@@ -1,0 +1,24 @@
+## auditd rules for Docker (CIS Docker Benchmark, section 1)
+## Install:  sudo cp audit.rules /etc/audit/rules.d/docker.rules && sudo augenrules --load
+## Search:   sudo ausearch -k docker
+## Paths that don't exist on your system are skipped with a warning; remove those lines.
+
+# Binaries
+-w /usr/bin/dockerd -p rwxa -k docker
+-w /usr/bin/docker -p rwxa -k docker
+-w /usr/bin/containerd -p rwxa -k docker
+-w /usr/bin/containerd-shim-runc-v2 -p rwxa -k docker
+-w /usr/bin/runc -p rwxa -k docker
+
+# Data and configuration
+-w /var/lib/docker -p rwxa -k docker
+-w /etc/docker -p rwxa -k docker
+-w /etc/docker/daemon.json -p rwxa -k docker
+-w /etc/containerd/config.toml -p rwxa -k docker
+-w /etc/default/docker -p rwxa -k docker
+
+# systemd units and sockets
+-w /lib/systemd/system/docker.service -p rwxa -k docker
+-w /lib/systemd/system/docker.socket -p rwxa -k docker
+-w /lib/systemd/system/containerd.service -p rwxa -k docker
+-w /run/containerd -p rwxa -k docker

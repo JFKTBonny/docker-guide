@@ -20,6 +20,9 @@ docker build --no-cache -t myapp:1.0 .
 
 # Show the layers of an image
 docker history myapp:1.0
+
+# Generate a Dockerfile, .dockerignore and compose.yaml for your project (interactive)
+docker init
 ```
 
 ### Push to Docker Hub
